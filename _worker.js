@@ -4489,7 +4489,7 @@ async function handleKeys(env) {
  * @returns {boolean} true 表示应返回 Shadowrocket 订阅正文
  */
 function isShadowrocketUa(ua) {
-    return String(ua === null || ua === undefined ? "" : ua).toLowerCase().includes("shadowrocket");
+    return String(ua === null || ua === undefined ? "" : ua).toLowerCase().includes("shadowrocket"); } function isFlClashUa(ua) { return String(ua === null || ua === undefined ? "" : ua).toLowerCase().includes("flclash");
 }
 
 /**
@@ -4533,7 +4533,7 @@ async function handleSub(env, url, ua, includeIpv6 = false) {
     if (!wg || !masque) return subNotFound();
 
     // UA 分流：小火箭返回 wg:// / masque:// 链接的 Base64 列表；其余一律 mihomo YAML
-    const shadowrocket = isShadowrocketUa(ua);
+    const shadowrocket = isShadowrocketUa(ua); const landingOff = isFlClashUa(ua) || url.searchParams.get("landing") === "0";
     let body = "";
     try {
         if (shadowrocket) {
@@ -4546,7 +4546,7 @@ async function handleSub(env, url, ua, includeIpv6 = false) {
             // 两者都永不抛错：落地节点为空时「🏠 落地选择」只剩 ["🚀 节点选择"]；
             // resolveEndpoints 失败时回退内置 CFG.endpoints。订阅照常 200。
             const [vpnGateNodes, endpoints] = await Promise.all([
-                loadVPNGatePool(env),
+                landingOff ? Promise.resolve([]) : loadVPNGatePool(env),
                 resolveEndpoints(env, ua),
             ]);
             body = 生成完整配置(wg, masque, vpnGateNodes, endpoints, includeIpv6);
