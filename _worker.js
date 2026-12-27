@@ -3088,7 +3088,7 @@ function parsePositiveInt(value) {
  * @param {Record<string, string[]>} blocks 标签 → 块内容行数组
  * @returns {{kind: string, value: string}} kind 为空串表示没有该块
  */
-function pickVpnGateTlsBlock(blocks) {
+function vpnGateTlsBlockValue(lines) { const value = (Array.isArray(lines) ? lines : []).join(String.fromCharCode(10)).trim(); if (!value) return ""; const material = value.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line && !line.startsWith("#") && !line.startsWith("-----BEGIN ") && !line.startsWith("-----END ")); return material.length ? value : ""; } function pickVpnGateTlsBlock(blocks) {
     for (const kind of VPNGATE_TLS_KIND_ORDER) {
         const value = (blocks[kind] || []).join("\n").trim();
         if (value) return { kind, value };
@@ -3132,7 +3132,7 @@ function parseOpenVpnProfile(text) {
     let compLzo = "";
     let keyDirection = "";
     let ping = 0;
-    let pingRestart = 0;
+    let pingRestart = 0; const declaredTlsKinds = new Set();
 
     for (const rawLine of lines) {
         const line = rawLine.trim();
@@ -3148,7 +3148,7 @@ function parseOpenVpnProfile(text) {
         if (tagMatch) {
             const tag = tagMatch[1].toLowerCase();
             if (VPNGATE_INLINE_TAGS.includes(tag)) {
-                openTag = tag;
+                openTag = tag; if (VPNGATE_TLS_KIND_ORDER.includes(tag)) declaredTlsKinds.add(tag);
                 blocks[tag] = [];
             }
             continue;
@@ -3180,7 +3180,7 @@ function parseOpenVpnProfile(text) {
         if (directive === "auth") { auth = (parts[1] || "").trim(); continue; }
         if (directive === "comp-lzo") { compLzo = normalizeCompLzo(parts.slice(1).join(" ")); continue; }
         if (directive === "key-direction") { keyDirection = (parts[1] || "").trim(); continue; }
-        if (directive === "ping") {
+        if (VPNGATE_TLS_KIND_ORDER.includes(directive)) { declaredTlsKinds.add(directive); continue; } if (directive === "ping") {
             const n = parsePositiveInt(parts[1]);
             if (n) ping = n;
             continue;
@@ -3200,7 +3200,7 @@ function parseOpenVpnProfile(text) {
     const key = blocks.key.join("\n").trim();
     if (!ca || !cert || !key) return null;
 
-    const tls = pickVpnGateTlsBlock(blocks);
+    const tls = pickVpnGateTlsBlock(blocks); for (const kind of declaredTlsKinds) { if (!vpnGateTlsBlockValue(blocks[kind])) return null; }
     const pingSec = ping > 0 ? ping : VPNGATE_DEFAULT_PING;
     let restartSec = pingRestart > 0 ? pingRestart : pingSec * VPNGATE_PING_RESTART_FACTOR;
     if (restartSec <= pingSec) restartSec = pingSec * VPNGATE_PING_RESTART_FACTOR;
@@ -3477,8 +3477,8 @@ function isValidVpnGateNode(node) {
     if (!VPNGATE_NAME_RE.test(node.name) && !VPNGATE_LEGACY_NAME_RE.test(node.name)) return false;
     if (typeof node.host !== "string" || !node.host) return false;
     if (!Number.isInteger(node.port) || node.port < PORT_MIN || node.port > PORT_MAX) return false;
-    for (const field of ["ca", "cert", "key"]) {
-        if (typeof node[field] !== "string" || !node[field]) return false;
+    const tlsKind = typeof node.tlsKind === "string" ? node.tlsKind.trim() : ""; const tlsValue = typeof node.tlsValue === "string" ? node.tlsValue : ""; if ((tlsKind || tlsValue.trim()) && (!VPNGATE_TLS_KIND_ORDER.includes(tlsKind) || !vpnGateTlsBlockValue(tlsValue.split(String.fromCharCode(10))))) return false; for (const field of ["ca", "cert", "key"]) {
+        for (const field of ["ca", "cert", "key"]) { if (typeof node[field] !== "string" || !node[field].trim()) return false;
     }
     return true;
 }
@@ -3494,7 +3494,7 @@ function isValidVpnGateNode(node) {
  */
 function renderVpnGateProxy(node) {
     const data = node && typeof node === "object" ? node : {};
-    const asText = (v) => (typeof v === "string" ? v : "");
+    const asText = (v) => (typeof v === "string" ? v.trim() : "");
     const name = asText(data.name);
     const host = asText(data.host);
     const port = Number.isInteger(data.port) && data.port > 0 ? data.port : VPNGATE_DEFAULT_PORT;
@@ -3504,7 +3504,7 @@ function renderVpnGateProxy(node) {
         ? data.pingRestart
         : ping * VPNGATE_PING_RESTART_FACTOR;
     const ciphers = Array.isArray(data.dataCiphers)
-        ? data.dataCiphers.filter((c) => typeof c === "string" && c)
+        ? data.dataCiphers.filter((c) => typeof c === "string" && c.trim()).map((c) => c.trim())
         : [];
     // dev 正常是 tun / tap 这类简单词，直接裸写；含特殊字符时退回双引号避免破坏 YAML
     const devLine = /^[A-Za-z0-9_-]+$/.test(dev) ? dev : JSON.stringify(dev);
@@ -3528,11 +3528,11 @@ function renderVpnGateProxy(node) {
 
     // TLS 静态密钥字段名走白名单（防止 KV 里的坏数据往 YAML 里注入任意键名）
     const tlsKind = asText(data.tlsKind);
-    const tlsValue = asText(data.tlsValue);
+    const tlsValue = vpnGateTlsBlockValue(asText(data.tlsValue).split(String.fromCharCode(10)));
     if (VPNGATE_TLS_KIND_ORDER.includes(tlsKind) && tlsValue) {
         lines.push(`    ${tlsKind}: ${JSON.stringify(tlsValue)}`);
     }
-    if (asText(data.keyDirection)) lines.push(`    key-direction: ${JSON.stringify(asText(data.keyDirection))}`);
+    if (asText(data.keyDirection) && tlsKind === "tls-auth" && tlsValue) lines.push(`    key-direction: ${JSON.stringify(asText(data.keyDirection))}`);
     if (asText(data.compLzo)) lines.push(`    comp-lzo: ${JSON.stringify(asText(data.compLzo))}`);
 
     lines.push(`    ping: ${ping}`);
