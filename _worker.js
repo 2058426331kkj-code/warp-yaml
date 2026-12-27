@@ -3477,7 +3477,7 @@ function isValidVpnGateNode(node) {
     if (!VPNGATE_NAME_RE.test(node.name) && !VPNGATE_LEGACY_NAME_RE.test(node.name)) return false;
     if (typeof node.host !== "string" || !node.host) return false;
     if (!Number.isInteger(node.port) || node.port < PORT_MIN || node.port > PORT_MAX) return false;
-    const tlsKind = typeof node.tlsKind === "string" ? node.tlsKind.trim() : ""; const tlsValue = typeof node.tlsValue === "string" ? node.tlsValue : ""; if ((tlsKind || tlsValue.trim()) && (!VPNGATE_TLS_KIND_ORDER.includes(tlsKind) || !vpnGateTlsBlockValue(tlsValue.split(String.fromCharCode(10))))) return false; for (const field of ["ca", "cert", "key"]) {
+    const tlsKind = typeof node.tlsKind === "string" ? node.tlsKind.trim() : ""; const tlsValue = typeof node.tlsValue === "string" ? node.tlsValue : ""; if ((tlsKind || tlsValue.trim()) && (!VPNGATE_TLS_KIND_ORDER.includes(tlsKind) || !vpnGateTlsBlockValue(tlsValue.split(String.fromCharCode(10))))) return false;
         for (const field of ["ca", "cert", "key"]) { if (typeof node[field] !== "string" || !node[field].trim()) return false;
     }
     return true;
